@@ -166,7 +166,8 @@ static inline int32_t ins_shape(uint32_t ty, int32_t v, uint32_t sh)
  * run starts every block: CTL is a multiple of 8; aliasing, grit), its low-pass closing less; FUZZ (2.0) flat on top,
  * soft and halved below. Each after the low cut, before the two-pole tone and the make-up, as SOFT. (HARD and FOLD
  * until 2.0 were DIST's own: the ceiling 24576, the folds x 2) */
-enum { DT_SOFT, DT_HARD, DT_FOLD, DT_CRUSH, DT_FUZZ, DT_N };
+enum { DT_SOFT, DT_HARD, DT_FOLD, DT_CRUSH, DT_FUZZ, DT_TAPE, DT_N };   /* ((custom) TAPE: dist_tape) */
+_Static_assert(IT_TAPE == 11, "params.c enum_orig: INSERT's TAPE, 11");
 #define DIST_TONE(k, t) clamp((k) + (t)->p[P_DTONE] * 150, 2000, 32700)   /* TONE's move of the low-pass (Q15) */
 /* HARD, FOLD, FUZZ: the drive into INSERT's shaper ty (a constant: a loop each, no switch a sample) */
 static inline __attribute__((always_inline)) void dist_clip(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k,
@@ -216,6 +217,28 @@ static __attribute__((noinline)) AUDIO_RAM void dist_crush(track_t *t, int32_t *
     }
 }
 
+/* (custom) TAPE, after Airwindows' ToTape (MIT; the curve aw_shape, as INSERT's TAPE was until it moved here): DIST the
+ * drive (1x .. ~5x) into the sine, the head bump (~90 Hz, x 1) added, the high end's loss a one-pole low-pass at TONE (0:
+ * cutoff 100; -64 .. 63 half a step each), the DC out, then a make-up as the clips have (the sine sits at full scale
+ * from a little drive on: 0.73 .. 0.34). No low cut before it (the bump is the lows). In XIP (the sine's table, as
+ * INSERT's): AUDIO_FAR from the mix */
+static __attribute__((noinline)) void dist_tape(track_t *t, int32_t *b, uint32_t n, int32_t d)
+{
+    uint32_t i, g = SVF_G[clamp(100 + t->p[P_DTONE] / 2, 40, 127)];
+    int32_t k = (int32_t)((g << 16) / (4096u + g)), mk = 24000 - d * 100;
+    for (i = 0; i < n; i++) {
+        int32_t y = aw_shape(IT_TAPE, clamp(b[i], -262144, 262143), d), v;
+        t->dist_lp1 += (y - t->dist_lp1) >> 6;          /* BUMP: two one-poles' difference, a band around ~90 Hz */
+        t->dist_hp += (t->dist_lp1 - t->dist_hp) >> 7;
+        y += t->dist_lp1 - t->dist_hp;
+        v = mulq16(y - t->dist_lp2, (uint32_t)k);       /* the loss: a one-pole low-pass (topology-preserving) */
+        y = v + t->dist_lp2;
+        t->dist_lp2 = y + v;
+        t->dist_dc += (y - t->dist_dc + 256) >> 9;      /* (~14 Hz, as the clips') */
+        b[i] = mulq15(y - t->dist_dc, mk);
+    }
+}
+
 /* DIST: low cut -> drive (1x..8x, exponential) -> asymmetric soft clip
  * (a little bias = even harmonics) -> tone low-pass that closes with drive ->
  * make-up gain (straight into tanh over the full band, it would sound like a
@@ -233,6 +256,7 @@ static void track_dist(track_t *t, int32_t *b, uint32_t n)
     case DT_FOLD: dist_fold(t, b, n, g, k, mk); return;
     case DT_CRUSH: dist_crush(t, b, n, d, DIST_TONE(32700 - d * 40, t), 32000 - d * 20); return;
     case DT_FUZZ: dist_fuzz(t, b, n, g, k, mk); return;
+    case DT_TAPE: AUDIO_FAR(dist_tape)(t, b, n, d); return;   /* ((custom)) */
     default: break;
     }
     b0 = softclip(bias);

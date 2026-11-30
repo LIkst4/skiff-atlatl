@@ -68,7 +68,7 @@ static double bright(void)                            /* the mean step over the 
     return sqrt(s / (N - N / 10u - 1u)) / (rms() + 1e-9);
 }
 
-static const char *const NAME[DT_N] = {"SOFT", "HARD", "FOLD", "CRUSH", "FUZZ"};
+static const char *const NAME[DT_N] = {"SOFT", "HARD", "FOLD", "CRUSH", "FUZZ", "TAPE"};
 
 /* SOFT as fx.c had it before phase 9 (the same code), for TONE 0's samples */
 static void old_soft(track_t *t, int32_t *b, uint32_t n, uint32_t ity)
@@ -175,6 +175,9 @@ int main(void)
         okd &= !memcmp(out, in, sizeof out);
     }
     bad += check("DRIVE 0: the signal unchanged, whatever TYPE and TONE", okd);
+    bad += check("(custom) INSERT's TAPE, moved to DRIVE: the knob steps over it (CONS <-> FILTR), a stored one stays",
+                 param_turn(&TP[P_ITYPE], IT_CONS, 1) == IT_FILTER && param_turn(&TP[P_ITYPE], IT_FILTER, -1) == IT_CONS &&
+                 param_fit(&TP[P_ITYPE], IT_TAPE) == IT_TAPE && enum_orig(&TP[P_ITYPE], IT_TAPE) == IT_OFF);
     for (k = 0, okd = 1; k < 3u; k++)
         okd &= same_as(DT_SOFT, DRV[k], 0, old_soft, 0) && same_as(DT_CRUSH, DRV[k], 0, old_bits, 0) &&
                same_as(DT_CRUSH, DRV[k], -30, old_bits, 0);

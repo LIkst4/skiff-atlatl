@@ -44,7 +44,7 @@ static const char *const kNames81[] = {"OFF", "DIA3", "DIA7", "MAJ", "MIN", "DOM
 static const char *const kNames82[] = {"CLOSE", "OPEN", "INV1", "INV2", "+OCT"};
 static const char *const kNames91[] = {"FWD", "RVRS", "PING", "RAND"};
 static const char *const kNames92[] = {"OFF", "T1", "T2", "T3", "T4", "T5", "T6"};
-static const char *const kNames95[] = {"SOFT", "HARD", "FOLD", "CRUSH", "FUZZ"};
+static const char *const kNames95[] = {"SOFT", "HARD", "FOLD", "CRUSH", "FUZZ", "TAPE"};
 static const char *const kNames117[] = {"OFF", "4BAR", "2BAR", "1/1", "1/2", "1/4", "1/8", "8T", "1/16", "16T", "1/32"};
 static const char *const kNames118[] = {"NOTE", "FREE"};
 static const char *const kNames119[] = {"BI", "UNI"};
@@ -144,7 +144,7 @@ static const ParamDef kParams[] = {
     {92, 92, 0, 6, 0, 8, "BY", "FX/DUCK", kNames92},
     {93, 93, 0, 127, 96, 1, "DUCK DEPTH", "FX/DUCK", nullptr},
     {94, 94, 0, 127, 73, 3, "DUCK RELEASE", "FX/DUCK", nullptr},
-    {95, 95, 0, 4, 0, 8, "DRIVE TYPE", "FX/DRIVE", kNames95},
+    {95, 95, 0, 5, 0, 8, "DRIVE TYPE", "FX/DRIVE", kNames95},
     {96, 96, -64, 63, 0, 2, "TONE", "FX/DRIVE", nullptr},
     {97, 97, 0, 127, 0, 3, "ENV 2 ATTACK", "ENV/ENV 2", nullptr},
     {98, 98, 0, 127, 60, 3, "ENV 2 DECAY", "ENV/ENV 2", nullptr},

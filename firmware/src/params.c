@@ -33,7 +33,8 @@ _Static_assert(sizeof N_DKSRC / sizeof N_DKSRC[0] == NTRK + 1u, "DUCK's BY: OFF 
 static const char *const N_FMODE[] = {"KEY", "SCALE", "FIT"};
 static const char *const N_FNOTE[] = {"ROOT", "LOW", "HIGH", "LAST"};
 static const char *const N_SDIR[] = {"DOWN", "UP", "ALT"};   /* (2.5) STRUM's DIR (voice.c strum_flush; append-only) */
-static const char *const N_DTYPE[] = {"SOFT", "HARD", "FOLD", "CRUSH", "FUZZ"};   /* (Skiff phase 9) P_DTYPE: DT_* (fx.c) */
+static const char *const N_DTYPE[] = {"SOFT", "HARD", "FOLD", "CRUSH", "FUZZ", "TAPE"};   /* (Skiff phase 9) P_DTYPE: DT_*
+                                                         * (fx.c); ((custom) TAPE, from INSERT's: dist_tape) */
 #define TRK_STR_(n) #n
 #define TRK_STR(n) TRK_STR_(n)
 static const char *const N_ORDER[] = {"NOTE", "PLAYED"};
@@ -50,6 +51,8 @@ static const char *const N_FTYPE[] = {"OFF", "LP MG", "LD", "SVF", "SK", "OB 12"
                                      "VOWEL", "ANLG"};   /* (custom) P_FTYPE: FT_* (flt.c), append only */
 static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR",
                                       "DENS", "CONS", "TAPE", "FILTR"};   /* ((custom) after Airwindows, appended: fx.c ins_aw;
+                                                                          * TAPE moved to DRIVE's TYPE, kept for stored
+                                                                          * projects: enum_orig;
                                                                           * (2.5) FILTR after them: 12 here, 9 in Skiff) */
 /* the INSERT's CRUSH: BITS 1..16 and RATE (the held sample's rate, fx.c INS_HOLD) over the range in 16 even parts */
 /* (Skiff 1.3, from Felucca 1.5's #175) ENV SYNC (voice.c esync_coef): ATK DEC REL as note values of the tempo, shortest
@@ -353,6 +356,9 @@ static const param_desc_t *param_desc_of(uint32_t e, uint32_t id)
  * stands for */
 static int32_t enum_orig(const param_desc_t *d, int32_t v)
 {
+    if (d->names == N_ITYPE && v == 11)               /* ((custom) INSERT's TAPE, now DRIVE's (fx.c dist_tape): a project's
+                                                       * plays on, the knob steps over it, the editor's SET lands on OFF) */
+        return 0;
 #if BOARD_SMK37 && FELUCCA_SLICE
     if (d->names == N_SLC_SRC && (v == 2 || v == 3))  /* (SMK-37: USR2, USR3 have no flash; the knob steps over them) */
         return 1;
