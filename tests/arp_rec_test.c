@@ -54,6 +54,16 @@ static int steps_ok(uint32_t first, int32_t first_nudge)
     return ok;
 }
 
+/* (Skiff 2.7.1) the arp on the tempo's grid from PLAY (the click's, beat_pos), the sequencer's steps counted from its
+ * first block's end: the arp a block ahead of them at most, never drifting (before 2.7.1 the fork's exactly on them) */
+static int on_steps(const track_t *t)
+{
+    uint32_t d = t->arp_pos - t->seq_pos;
+    if (d > CTL)
+        printf("  arp_pos %u seq_pos %u\n", t->arp_pos, t->seq_pos);
+    return d <= CTL;
+}
+
 int main(void)
 {
     int bad = 0;
@@ -66,8 +76,8 @@ int main(void)
     blocks(37);                                    /* into step 0, before its middle */
     key_down(K_C4);
     blocks(16u * 16u * per / CTL);                 /* 16 bars held */
-    bad += check("16 bars of a held arp: on the steps still (its step's place = the sequencer's)",
-                 t->arp_pos == t->seq_pos);
+    bad += check("16 bars of a held arp: on the steps still (its step's place = the sequencer's, to a block)",
+                 on_steps(t));
     bad += check("  every step a NOTE of it, no TIE, FEEL's nudge only on the first (late) one", steps_ok(0, -1));
     bad += check("  step 0 written again by the passes after (on the grid): no nudge left", t->step[0].nudge == 0);
     key_up(K_C4);
@@ -81,7 +91,7 @@ int main(void)
     blocks(per / 4u / CTL + 2u);
     bad += check("  then it plays, on the step", t->arp_note == 60u && t->seq_idx == 3u);
     blocks(16u * 4u * per / CTL);
-    bad += check("  4 bars on: on the steps", t->arp_pos == t->seq_pos);
+    bad += check("  4 bars on: on the steps", on_steps(t));
     bad += check("  every step a NOTE, none nudged", steps_ok(99, 0));
     key_up(K_C4);
     blocks(4);

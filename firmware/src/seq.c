@@ -66,6 +66,10 @@ static int8_t held_dt[NTRK][16];
 static volatile uint8_t kb_asleep;       /* MENU > SCREEN OFF (ui.c): the screen dark or waking, a key pressed now only
                                           * wakes it (silent, no layer, its release nothing) */
 static uint8_t last_note = 60;
+#if BOARD_SMK37
+static uint8_t kb_last;                  /* (#161) the note + 1 the last key set last_note to, 0 a QNT SOLO black key's
+                                          * (key_on): a pad's step tap writes that note's chord (smk_ui.c smk_pad_tap) */
+#endif
 static uint8_t last_hits __attribute__((section(".pool")));   /* ((2.0) the notes struck, counted: the same key again
                                                                 * picks its lane again too, ui.c lane_follow) */
 static volatile uint8_t transport_req;   /* 1 start, 2 stop, 3 restart (from the UI) */
@@ -264,6 +268,7 @@ static int kb_solo(const track_t *t, uint32_t k)
 #include "follow.c"                              /* (2.1) chord follow */
 
 /* ------------------------------------------------------------- arp --- */
+#define ARP_START 0xFFFFFFFu                    /* arp_pos: the first key just went down (arp_add) */
 /* (custom) ARP STEP: a pattern of 1..16 steps the arp walks as it plays (a step a note,
  * its own length against the notes': a polymeter), each step ON, OFF (a rest: the note it would play passed over) or
  * STACC (a quarter of the GATE), its note TRANSPOSE semitones up or down (+-24). The default: 16 steps ON at 0, the arp
@@ -302,9 +307,6 @@ static uint32_t arp_period(uint32_t r)
     return r == 10u ? div_samples(0) * 2u / 3u : r == 11u ? div_samples(0) / 12u : div_samples(r);
 }
 
-/* (custom) the samples the sequencer has played since PLAY (events_block; a Song Position's place too): an arp started
- * while it plays starts on its grid (arp_step), so what it records falls on the steps */
-static uint32_t arp_clk;
 /* (custom) the ARP recorded, beside what rec_note does: arp_wr, the steps this hold has written (a step it comes back
  * to on a later pass of the loop is written again, not stacked into a chord); arp_rcur, faster than the track's DIV,
  * the step its next note goes to (one note a step, in order: arp_record); stopped, armed: arp_rq, its steps (a note,
@@ -338,7 +340,7 @@ static void arp_add(track_t *t, uint32_t note)
         t->held[t->nheld++] = (uint8_t)note;
     }
     if (t->nheld == 1u) {
-        t->arp_pos = 0xFFFFFFF;                     /* fire on this block */
+        t->arp_pos = ARP_START;                     /* onto the grid on this block (arp_step) */
         t->arp_idx = 0xFFFFFFFFu;
         if (trk_index(t) < NTRK) {
             arp_spos[trk_index(t)] = 0;             /* ((custom) ARP STEP from its first) */
@@ -719,9 +721,40 @@ static __attribute__((noinline)) void arp_fire(track_t *t, uint32_t period)
     }
 }
 
+/* (Skiff) the arp on the tempo's grid. A step's length: RATE, SWING making the even steps of the grid shorter and the
+ * odd ones longer by as much (the arp's swing as before); the step that ended leaves what the block ran past it to the
+ * next, so the arp keeps the quarter's whole-sample time and stays with the tracks, the click and the beat (before, it
+ * started each step afresh and lost up to a block a step: it fell behind). */
+static uint32_t arp_slen(uint32_t period, int32_t sw, uint32_t odd) { return period + (uint32_t)(odd ? sw : -sw); }   /* ((custom) arp_len: ARP STEP's) */
+/* the first key (arp_pos ARP_START): onto the grid where the beat is (beat_pos, beat_n: from PLAY, Song Position, or
+ * free while stopped: the ARP LED's), at its nearest line: just after one, the step played now as on it; just before
+ * one, from that line. A step a bar long or longer: from the bar's start (the bars before it are not counted), no swing
+ * parity. Not inlined: once a key goes down, its divides kept out of the audio ISR's loop (tests/target_budget.py) */
+static __attribute__((noinline)) void arp_onto_grid(track_t *t, uint32_t period, int32_t sw)
+{
+    uint32_t q = beat_samples(), bar = 4u * q, at = (beat_n & 3u) * q + (beat_pos < q ? beat_pos : q - 1u), odd = 0;
+    if (!period)
+        at = 0;
+    else if (period >= bar)
+        at = at < period ? at : 0u;
+    else if (2u * period > bar || bar % (2u * period))
+        at %= period;
+    else {
+        at %= 2u * period;
+        if (at >= arp_slen(period, sw, 0)) {
+            at -= arp_slen(period, sw, 0);
+            odd = 1;
+        }
+    }
+    t->arp_pos = at;
+    t->arp_odd = (uint8_t)odd;
+    if (at < arp_slen(period, sw, odd) / 2u)
+        arp_fire(t, period);
+}
+
 static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
 {
-    uint32_t period, lim;
+    uint32_t period, len;
     int32_t sw;
     if (t->arp_note) {
         if (t->arp_off <= gate_n)
@@ -736,27 +769,16 @@ static void arp_step(track_t *t, uint32_t n, uint32_t gate_n)
     }
     period = arp_period((uint32_t)t->p[P_ARATE]);
     sw = t->p[P_ASWING] * (int32_t)period / 250;
+    if (t->arp_pos == ARP_START)
+        arp_onto_grid(t, period, sw);
     t->arp_pos += n;
-    if (t->arp_pos >= 0xFFFFFFFu) {                 /* the first key: now; (custom) playing, on the sequencer's grid */
-        t->arp_pos = 0;
-        if (song.playing) {                         /* (its steps a whole number of the arp's from PLAY: arp_clk) */
-            uint32_t ph = arp_clk % period;         /* (seq_tick: its steps as this block began) */
-            t->arp_pos = ph;
-            if (ph > period / 2u)
-                return;                             /* early for the next one: it starts there */
-        }
-        arp_fire(t, period);
+    len = arp_slen(period, sw, t->arp_odd);
+    if (t->arp_pos < len)
         return;
-    }
-    lim = period + (uint32_t)((t->arp_idx & 1u) ? sw : -sw);
-    if (t->arp_pos < lim)
-        return;
-    /* (custom) what the block ran past the step is kept, as the sequencer keeps it (seq_tick): set to 0, each arp step
-     * was a whole number of blocks long, up to 31 samples more than the sequencer's, a held arp drifting later and later
-     * against the steps it records into (on the unit: a bar's notes a step late after a few bars) */
-    t->arp_pos -= lim;
-    if (t->arp_pos >= period)
-        t->arp_pos = 0;                             /* (the RATE made faster meanwhile) */
+    t->arp_pos -= len;
+    t->arp_odd ^= 1u;
+    if (t->arp_pos >= arp_slen(period, sw, t->arp_odd))
+        t->arp_pos = 0;                         /* (a much faster RATE or tempo since: from this block) */
     arp_fire(t, period);
 }
 
@@ -1161,6 +1183,9 @@ static void key_on(uint32_t k, track_t *t)
     in_key = in_solo = 0;
     kb_chn[k] = (uint8_t)n;
     last_note = kb_note[k];                         /* (step entry, the SAMPLE zone: the key's note) */
+#if BOARD_SMK37
+    kb_last = kb_sol[k] ? 0u : (uint8_t)(kb_note[k] + 1u);
+#endif
 }
 
 /* key k is up: the notes it started end, but those another key still holds */
@@ -1428,7 +1453,6 @@ static void seq_start(void)
                                                            * runs free, no note restarts it) */
     }
     song.tick = 0;
-    arp_clk = 0;                                   /* (custom) the arp's grid from the top */
     beat_pos = 0; beat_n = 0;                      /* the ARP LED's beat from the top too */
     launch_steps = 0; launch_pos = CLK_START;      /* (Skiff) the launch points' steps from the top, as the click's */
     clk_pos = CLK_START;                           /* the metronome's first beat with step 0 */
@@ -1574,7 +1598,6 @@ static __attribute__((noinline)) void seq_locate_at(const uint32_t *at, uint32_t
     launch_steps = pos;
     beat_n = (uint8_t)((pos >> 2) & 3u);
     beat_pos = (pos & 3u) * div_samples(2);
-    arp_clk = pos * div_samples(2);                /* (custom) the arp's grid: pos 1/16s in */
 }
 static __attribute__((noinline)) void seq_locate(uint32_t pos)
 {
@@ -2324,7 +2347,6 @@ static __attribute__((noinline)) void events_block(uint32_t n)
     }
     if (song.playing) {
         song.tick++;
-        arp_clk += clock_mode ? seq_n : n;          /* (custom) the arp's grid (arp_step) */
     }
     strum_flush();                                    /* ((2.5) this block's notes of a strum: ordered, timed) */
     sq_in = 0;

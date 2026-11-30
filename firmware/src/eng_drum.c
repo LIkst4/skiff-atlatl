@@ -330,6 +330,10 @@ static __attribute__((noinline)) uint32_t drum_strike(track_t *t, drum_lane_t *L
     uint32_t u = drum_user(t->p);
     L->st = (int8_t)st;
     v->s[0] = (int32_t)lane;
+    v->s[5] = 0;                                         /* ((2.7.1, #160) no sample: KIT turned to a user kit while it
+                                                          * rings, it ends (drum_smp), never reading as a zone what the
+                                                          * voice's last engine left (SLICE's DECAY level); a user kit's
+                                                          * strike sets its zone below) */
     if (drum_dx(t->p) && !drum_lane_md(t->p, lane)) {
         L->st = (int8_t)DX_GM[dx_gm_ix(note)][1];        /* (its pitch on the lane as DRUM-X's GM map has it) */
         if (L->pad != 2u) {                              /* (DRUM's own or an MD lane before: from rest) */
