@@ -1223,7 +1223,24 @@ static void draw_columns(void)
 #define SPL_X0 ((240u - SPL_SQ) / 2u)               /* its top-left on the screen (x and y) */
 #define SPL_PAD 16                                  /* the text's inset: left (its ink), top and bottom (the capitals) */
 #define SPL_PITCH 20                                /* line to line */
-static const char *const SPLASH_LINES[] = {"Skiff", FELUCCA_VERSION, "on Felucca 1.1.5", "H\xFCgelton + community"};
+static const char *const SPLASH_LINES[] = {"Skiff ATLATL", FELUCCA_VERSION, "on Skiff, Felucca", "H\xFCgelton + community"};
+/* (custom) skiff-atlatl's mark (tools/make_logo.py HOOK): the stepped hook in LED squares, 10 x 9, its rows from the
+ * top, bit 9 the left column. The hook's head (the square) in TEXT, its five steps in the first five tracks' colours,
+ * the dark squares a shade off RAISE, as the logo's unlit ones */
+static const uint16_t SPL_HOOK[9] = {0x01F, 0x011, 0x015, 0x017, 0x030, 0x060, 0x0C0, 0x180, 0x300};
+static void splash_hook(void)
+{
+    uint32_t r, c;
+    cv_begin(SPL_SQ, 72, T_RAISE);
+    cv_cy0 = 0;
+    for (r = 0; r < 9u; r++)
+        for (c = 0; c < 10u; c++) {
+            uint32_t on = (SPL_HOOK[r] >> (9u - c)) & 1u;
+            uint16_t col = !on ? ux_mix(T_RAISE, T_TEXT, 8) : r < 4u ? T_TEXT : T_TRK(r - 4u);
+            cv_rect((int32_t)(SPL_SQ / 2u - 40u + c * 8u), (int32_t)(r * 8u), 7, 7, col);
+        }
+    cv_blit(SPL_X0, 84);
+}
 /* a band of two lines, h tall, at y on the screen: the first line's top at ly; the two lines' capitals declared
  * against al0..al1 (mode: AL_V the band centred there, AL_B the last baseline on al1) */
 static void splash_band(uint32_t y, uint32_t h, int32_t ly, const char *const *l, uint32_t mode, int32_t al0,
@@ -1282,12 +1299,8 @@ static void draw_splash(void)
         ne_palm(SPL_SQ - SPL_PAD - 22, 9, T_BG);
         ne_car(SPL_SQ / 2 + 14, 30, SPR_CAR, 1, T_THEME, 30, T_BG);
         cv_blit(SPL_X0, 98);
-    } else {   /* Skiff: the tracks' colours, a block each, between the bands (centred: 18 px in from each side; (phase 6)
-         * six: 20 px, 24 apart, design/mock_p6.py splash) */
-        uint32_t k;
-        for (k = 0; k < NTRK; k++)
-            lcd_fill(SPL_X0 + 18u + k * 24u, 108, 20, 20, T_TRK(k));
-    }
+    } else   /* ((custom) skiff-atlatl: its mark between the bands, where Skiff had the tracks' colours, a block each) */
+        splash_hook();
     lcd_sync();
 }
 
