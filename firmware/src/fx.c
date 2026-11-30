@@ -266,8 +266,10 @@ static __attribute__((noinline)) void dist_tape(track_t *t, int32_t *b, uint32_t
 /* DIST: low cut -> drive (1x..8x, exponential) -> asymmetric soft clip
  * (a little bias = even harmonics) -> tone low-pass that closes with drive ->
  * make-up gain (straight into tanh over the full band, it would sound like a
- * broken digital fuzz). State per part (track_t dist_*). (Skiff phase 9) DRIVE's TYPE and TONE: above */
-static void track_dist(track_t *t, int32_t *b, uint32_t n)
+ * broken digital fuzz). State per part (track_t dist_*). (Skiff phase 9) DRIVE's TYPE and TONE: above. ((custom) Out of
+ * line, in RAM: mix_part's and mix_spread's call, not two copies; DRIVE's fourth knob's branches stay out of their
+ * loops) */
+static __attribute__((noinline)) AUDIO_RAM void track_dist(track_t *t, int32_t *b, uint32_t n)
 {
     int32_t d = t->p[P_DIST], o = t->p[P_DCHR], i, g, k, mk, bias = 2400 + o * 200, b0;   /* ((custom) o: BIAS / HOLD */
     if (!d)                                                                             /* / BUMP, 0 as before) */
