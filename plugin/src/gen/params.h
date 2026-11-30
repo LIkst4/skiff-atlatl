@@ -5,7 +5,7 @@
 
 namespace fm1 {
 
-constexpr uint32_t kFirmwarePCount = 181, kFirmwarePE0 = 173;
+constexpr uint32_t kFirmwarePCount = 182, kFirmwarePE0 = 174;
 constexpr int kGEngSel = 20;   /* the global that sets the selected track's engine */
 
 struct ParamDef {
@@ -190,7 +190,7 @@ static const ParamDef kParams[] = {
     {148, 138, 0, 10, 0, 8, "FILTER TYPE", "FX/FILTER", kNames138},
     {149, 139, 0, 127, 127, 1, "CUTOFF", "FX/FILTER", nullptr},
     {150, 140, 0, 127, 0, 1, "RESO", "FX/FILTER", nullptr},
-    {151, 141, 0, 127, 0, 1, "CHAR", "FX/FILTER", nullptr},
+    {151, 141, 0, 127, 0, 1, "FILTER CHAR", "FX/FILTER", nullptr},
     {152, 142, 0, 127, 0, 1, "DRIVE", "FX/FX FILTER 2", nullptr},
     {155, 143, 0, 127, 0, 1, "SUB", "EDIT/SYNTH 3", nullptr},
     {156, 144, 0, 1, 0, 8, "SUB OCT", "EDIT/SYNTH 3", kNames144},
@@ -222,14 +222,15 @@ static const ParamDef kParams[] = {
     {170, 170, 0, 127, 0, 1, "BOOST", "EDIT/EDIT FILTER 2", nullptr},
     {171, 171, 0, 127, 0, 1, "PUNCH", "EDIT/EDIT FILTER 2", nullptr},
     {172, 172, 0, 10, 0, 8, "STACK", "EDIT/VOICE 2", kNames172},
-    {127, 173, 0, 127, 0, 0, "E1", "EDIT/ENGINE", nullptr},
-    {128, 174, -7, 127, 0, 0, "E2", "EDIT/ENGINE", nullptr},
-    {129, 175, -64, 127, 0, 0, "E3", "EDIT/ENGINE", nullptr},
-    {130, 176, -16, 127, 0, 0, "E4", "EDIT/ENGINE", nullptr},
-    {131, 177, -64, 127, 0, 0, "E5", "EDIT/ENGINE", nullptr},
-    {132, 178, -24, 127, 0, 0, "E6", "EDIT/ENGINE", nullptr},
-    {133, 179, 0, 127, 0, 0, "E7", "EDIT/ENGINE", nullptr},
-    {134, 180, -64, 127, 64, 0, "E8", "EDIT/ENGINE", nullptr},
+    {173, 173, -64, 63, 0, 2, "DRIVE CHAR", "FX/DRIVE", nullptr},
+    {127, 174, 0, 127, 0, 0, "E1", "EDIT/ENGINE", nullptr},
+    {128, 175, -7, 127, 0, 0, "E2", "EDIT/ENGINE", nullptr},
+    {129, 176, -64, 127, 0, 0, "E3", "EDIT/ENGINE", nullptr},
+    {130, 177, -16, 127, 0, 0, "E4", "EDIT/ENGINE", nullptr},
+    {131, 178, -64, 127, 0, 0, "E5", "EDIT/ENGINE", nullptr},
+    {132, 179, -24, 127, 0, 0, "E6", "EDIT/ENGINE", nullptr},
+    {133, 180, 0, 127, 0, 0, "E7", "EDIT/ENGINE", nullptr},
+    {134, 181, -64, 127, 64, 0, "E8", "EDIT/ENGINE", nullptr},
 };
 constexpr uint32_t kParamCount = sizeof kParams / sizeof kParams[0];
 

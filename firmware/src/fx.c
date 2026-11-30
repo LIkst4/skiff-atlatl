@@ -169,15 +169,23 @@ static inline int32_t ins_shape(uint32_t ty, int32_t v, uint32_t sh)
 enum { DT_SOFT, DT_HARD, DT_FOLD, DT_CRUSH, DT_FUZZ, DT_TAPE, DT_N };   /* ((custom) TAPE: dist_tape) */
 _Static_assert(IT_TAPE == 11, "params.c enum_orig: INSERT's TAPE, 11");
 #define DIST_TONE(k, t) clamp((k) + (t)->p[P_DTONE] * 150, 2000, 32700)   /* TONE's move of the low-pass (Q15) */
-/* HARD, FOLD, FUZZ: the drive into INSERT's shaper ty (a constant: a loop each, no switch a sample) */
+/* CRUSH's hold, a mask: 1 2 4 8 samples as the drive sets it, ((custom) DRIVE's HOLD o moving it: -64 none .. +63 eight
+ * times longer, up to 16; 0 as before. CTL a multiple of 16: a run starts every block) */
+_Static_assert(CTL % 16u == 0u, "CRUSH's longest hold: a run starts every block");
+static inline uint32_t dist_hold(int32_t d, int32_t o)
+{
+    return (1u << clamp((d >> 5) + o / 16, 0, 4)) - 1u;
+}
+/* HARD, FOLD, FUZZ: the drive into INSERT's shaper ty (a constant: a loop each, no switch a sample); ((custom) ob:
+ * DRIVE's BIAS, an offset into the shaper (lopsided: even harmonics; the DC blocker takes its mean); 0 as before) */
 static inline __attribute__((always_inline)) void dist_clip(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k,
-                                                             int32_t mk, uint32_t ty)
+                                                             int32_t mk, uint32_t ty, int32_t ob)
 {
     for (uint32_t i = 0; i < n; i++) {
         int32_t x = b[i], y;
         t->dist_hp += (x - t->dist_hp + 64) >> 7;
         x = clamp(x - t->dist_hp, -230000, 230000);
-        y = ins_shape(ty, ((x >> 2) * g) >> 10, 0);
+        y = ins_shape(ty, (((x >> 2) * g) >> 10) + ob, 0);
         t->dist_dc += (y - t->dist_dc + 256) >> 9;      /* (~14 Hz: a clip of an uneven wave has a mean, kept out of */
         y -= t->dist_dc;                                /* the buses' feedback) */
         t->dist_lp1 += mulq15(y - t->dist_lp1, k);
@@ -185,21 +193,32 @@ static inline __attribute__((always_inline)) void dist_clip(track_t *t, int32_t 
         b[i] = mulq15(t->dist_lp2, mk);
     }
 }
-static __attribute__((noinline)) AUDIO_RAM void dist_hard(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t mk)
+static __attribute__((noinline)) AUDIO_RAM void dist_hard(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t mk,
+                                                          int32_t ob)
 {
-    dist_clip(t, b, n, g, k, mk, IT_HARD);
+    dist_clip(t, b, n, g, k, mk, IT_HARD, ob);
 }
-static __attribute__((noinline)) AUDIO_RAM void dist_fold(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t mk)
+static __attribute__((noinline)) AUDIO_RAM void dist_fold(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t mk,
+                                                          int32_t ob)
 {
-    dist_clip(t, b, n, g, k, mk, IT_FOLD);
+    dist_clip(t, b, n, g, k, mk, IT_FOLD, ob);
 }
-static __attribute__((noinline)) AUDIO_RAM void dist_fuzz(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t mk)
+static __attribute__((noinline)) AUDIO_RAM void dist_fuzz(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t mk,
+                                                          int32_t ob)
 {
-    dist_clip(t, b, n, g, k, mk, IT_FUZZ);
+    dist_clip(t, b, n, g, k, mk, IT_FUZZ, ob);
 }
-static __attribute__((noinline)) AUDIO_RAM void dist_crush(track_t *t, int32_t *b, uint32_t n, int32_t d, int32_t k, int32_t mk)
+/* ((custom) SOFT with DRIVE's BIAS moved: its bias into the soft clip, DC-blocked as the others (the more lopsided, the
+ * more mean); BIAS 0 stays SOFT's own loop in track_dist, as before. In XIP: AUDIO_FAR) */
+static __attribute__((noinline)) void dist_soft_b(track_t *t, int32_t *b, uint32_t n, int32_t g, int32_t k, int32_t mk,
+                                                  int32_t ob)
 {
-    uint32_t s = (uint32_t)d / 11u, hm = (1u << ((uint32_t)d >> 5)) - 1u;   /* bits taken 0..11, held 1 2 4 8 */
+    dist_clip(t, b, n, g, k, mk, IT_SOFT, ob);
+}
+static __attribute__((noinline)) AUDIO_RAM void dist_crush(track_t *t, int32_t *b, uint32_t n, int32_t d, int32_t k, int32_t mk,
+                                                           uint32_t hm)
+{
+    uint32_t s = (uint32_t)d / 11u;                     /* bits taken 0..11, held hm + 1 (track_dist) */
     int32_t h = 0;
     for (uint32_t i = 0; i < n; i++) {
         int32_t x = b[i];
@@ -217,25 +236,30 @@ static __attribute__((noinline)) AUDIO_RAM void dist_crush(track_t *t, int32_t *
     }
 }
 
-/* (custom) TAPE, after Airwindows' ToTape (MIT; the curve aw_shape, as INSERT's TAPE was until it moved here): DIST the
- * drive (1x .. ~5x) into the sine, the head bump (~90 Hz, x 1) added, the high end's loss a one-pole low-pass at TONE (0:
- * cutoff 100; -64 .. 63 half a step each), the DC out, then a make-up as the clips have (the sine sits at full scale
- * from a little drive on: 0.73 .. 0.34). No low cut before it (the bump is the lows). In XIP (the sine's table, as
- * INSERT's): AUDIO_FAR from the mix */
+/* (custom) TAPE, after Airwindows' ToTape (MIT; the curve aw_shape): INSERT's TAPE at MIX 100 %, bit for bit, moved
+ * here so the INSERT is free (a CHOR after it): DIST its DRIVE (1x .. ~5x into the sine), DRIVE's fourth knob its BUMP
+ * (the head bump, ~90 Hz: 0 at INSERT's default 96, -64 none, +63 190), TONE its loss (the one-pole low-pass's cutoff:
+ * 0 at INSERT's default 96, -64 0, +63 127), no make-up (its level: INSERT's). In the DIST states (lp1, hp the bump's
+ * one-poles, lp2 the loss x16, dc Q8). In XIP (the sine's table, as INSERT's): AUDIO_FAR from the mix */
 static __attribute__((noinline)) void dist_tape(track_t *t, int32_t *b, uint32_t n, int32_t d)
 {
-    uint32_t i, g = SVF_G[clamp(100 + t->p[P_DTONE] / 2, 40, 127)];
-    int32_t k = (int32_t)((g << 16) / (4096u + g)), mk = 24000 - d * 100;
+    int32_t o = t->p[P_DCHR], tn = t->p[P_DTONE], bb = 96 + o * 3 / 2;
+    uint32_t i, g = SVF_G[clamp(tn < 0 ? 96 + tn * 3 / 2 : 96 + tn / 2, 0, 127)];
+    int32_t k = (int32_t)((g << 16) / (4096u + g));
     for (i = 0; i < n; i++) {
         int32_t y = aw_shape(IT_TAPE, clamp(b[i], -262144, 262143), d), v;
-        t->dist_lp1 += (y - t->dist_lp1) >> 6;          /* BUMP: two one-poles' difference, a band around ~90 Hz */
-        t->dist_hp += (t->dist_lp1 - t->dist_hp) >> 7;
-        y += t->dist_lp1 - t->dist_hp;
-        v = mulq16(y - t->dist_lp2, (uint32_t)k);       /* the loss: a one-pole low-pass (topology-preserving) */
+        if (bb) {                                       /* BUMP: two one-poles' difference */
+            t->dist_lp1 += (y - t->dist_lp1) >> 6;
+            t->dist_hp += (t->dist_lp1 - t->dist_hp) >> 7;
+            y += ((t->dist_lp1 - t->dist_hp) * bb) >> 6;
+        }
+        y <<= 4;                                        /* the loss, as INSERT's (x16) */
+        v = mulq16(y - t->dist_lp2, (uint32_t)k);
         y = v + t->dist_lp2;
         t->dist_lp2 = y + v;
-        t->dist_dc += (y - t->dist_dc + 256) >> 9;      /* (~14 Hz, as the clips') */
-        b[i] = mulq15(y - t->dist_dc, mk);
+        y = (y + 8) >> 4;
+        t->dist_dc += ((y << 8) - t->dist_dc) >> 9;     /* DC blocker, ~14 Hz (Q8) */
+        b[i] = y - (t->dist_dc >> 8);
     }
 }
 
@@ -245,19 +269,24 @@ static __attribute__((noinline)) void dist_tape(track_t *t, int32_t *b, uint32_t
  * broken digital fuzz). State per part (track_t dist_*). (Skiff phase 9) DRIVE's TYPE and TONE: above */
 static void track_dist(track_t *t, int32_t *b, uint32_t n)
 {
-    int32_t d = t->p[P_DIST], i, g, k, mk, bias = 2400, b0;
-    if (!d)
+    int32_t d = t->p[P_DIST], o = t->p[P_DCHR], i, g, k, mk, bias = 2400 + o * 200, b0;   /* ((custom) o: BIAS / HOLD */
+    if (!d)                                                                             /* / BUMP, 0 as before) */
         return;                                         /* states kept: switching on does not click */
     g = 4096 + d * d * 2;                                /* Q12: 1x .. ~9x, gentle at first */
     k = DIST_TONE(32000 - d * 95, t);                    /* tone: transparent at low drive .. ~3 kHz, Q15 */
     mk = 30000 - d * 120;                                /* make-up */
     switch (t->p[P_DTYPE]) {
-    case DT_HARD: dist_hard(t, b, n, g, k, mk); return;
-    case DT_FOLD: dist_fold(t, b, n, g, k, mk); return;
-    case DT_CRUSH: dist_crush(t, b, n, d, DIST_TONE(32700 - d * 40, t), 32000 - d * 20); return;
-    case DT_FUZZ: dist_fuzz(t, b, n, g, k, mk); return;
+    case DT_HARD: dist_hard(t, b, n, g, k, mk, o * 256); return;
+    case DT_FOLD: dist_fold(t, b, n, g, k, mk, o * 256); return;
+    case DT_CRUSH: dist_crush(t, b, n, d, DIST_TONE(32700 - d * 40, t), 32000 - d * 20, dist_hold(d, o)); return;
+    case DT_FUZZ: dist_fuzz(t, b, n, g, k, mk, o * 256); return;
     case DT_TAPE: AUDIO_FAR(dist_tape)(t, b, n, d); return;   /* ((custom)) */
-    default: break;
+    default:
+        if (o) {                                        /* ((custom) SOFT's BIAS moved) */
+            AUDIO_FAR(dist_soft_b)(t, b, n, g, k, mk, bias);
+            return;
+        }
+        break;
     }
     b0 = softclip(bias);
     for (i = 0; i < (int32_t)n; i++) {

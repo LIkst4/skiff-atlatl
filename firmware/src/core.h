@@ -167,6 +167,8 @@ enum {                          /* per-track parameters */
                                                 * TI's ANALOG BOOST), PUNCH (the attack's kick); stored ids 168..171 */
     P_USTK,                                    /* (custom, as Vital's stack styles) VOICE 2's STACK: UNISON's voices on
                                                 * intervals (voice.c uni_stack), every engine's; stored id 172 */
+    P_DCHR,                                    /* (custom) FX > DRIVE's fourth knob, the TYPE's own (fx.c track_dist):
+                                                * SOFT HARD FOLD FUZZ BIAS, CRUSH HOLD, TAPE BUMP; stored id 173 */
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_COUNT
 };
@@ -220,13 +222,16 @@ static void params_by_count(int16_t *out, const int16_t *in, uint32_t np, const 
 /* (custom) the fork's (skiff-atlatl 2.x): SIDs 146, 147 are Skiff 2.5's, STRUM and DIR, as in Skiff: a project or user
  * preset loads both ways. The fork's parameters follow them: 148..154 every engine's (SID_FK), 155..167 the engine's
  * own, 168..171 too (SID_SY: SYNTH's, every engine but DRUM's; SID_LN: DRUM's lane models, DRUM and DRUM-X; never both in one
- * track, so they share the ids: sid_lanes), 172 every engine's again (SID_STK: STACK). A record's count tells its
- * layout: SID_COUNT, this one (172: the same without STACK; never 174 or 176, below); SID_V1 and
+ * track, so they share the ids: sid_lanes), 172 every engine's again (SID_STK: STACK), 173 too (SID_DCHR: DRIVE's
+ * fourth knob; 174 empty). A record's count tells its layout: SID_COUNT, this one (172: the same without STACK, 173
+ * without DRIVE's knob; never 174 or 176, below); SID_V1 and
  * SID_V1D, the fork's 1.x and its development build on 2.5 (P_* + 8 throughout: the fork's parameters at 146..173,
  * STRUM DIR at 174, 175 then); fewer, Skiff's (146 and 147 STRUM DIR, past them not the fork's: passed over); more, a
  * newer fork's (these as here, its own after them passed over; a later layout takes a count none of these is) */
-#define SID_COUNT 173u                         /* the SIDs this firmware writes: 0 .. SID_COUNT - 1 */
+#define SID_COUNT 175u                         /* the SIDs this firmware writes: 0 .. SID_COUNT - 1 ((custom) 175: 174
+                                                * is SID_V1's count; 174 itself kept empty, the next parameter's) */
 #define SID_STK 172u                           /* (custom) VOICE 2's STACK, every engine's: after the engine's own */
+#define SID_DCHR 173u                          /* (custom) DRIVE's fourth knob, every engine's */
 #define SID_V2 168u                            /* the fork 2.x's first count (no FILTER 2 page: its ids passed over) */
 #define SID_FORK 146u                          /* the first past Skiff 2.4's */
 #define SID_OWN 155u                           /* the engine's own, to SID_COUNT */
@@ -263,6 +268,8 @@ static uint32_t sid_p_of(uint32_t sid, uint32_t n, int lanes)
         return lanes ? SID_LN[sid - SID_OWN] : SID_SY[sid - SID_OWN];
     if (sid == SID_STK)
         return P_USTK;                         /* (a record of 172, before it: STACK at its default, STD) */
+    if (sid == SID_DCHR)
+        return P_DCHR;                         /* (a record of 173, before it: DRIVE's fourth knob at 0, as before) */
     return P_COUNT;
 }
 _Static_assert(G_MBMIX == GSID_SK, "the fork's globals after Skiff 2.5's");

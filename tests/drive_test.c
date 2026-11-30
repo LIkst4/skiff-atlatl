@@ -9,6 +9,8 @@
  *    DIST_TONE moves nothing at 0); DRIVE 0 passes the signal unchanged whatever the TYPE;
  * 4. (2.0, D 2A) HARD FOLD FUZZ are INSERT's shapers of the name (ins_shape) in DIST's own low cut, DC blocker, tone and
  *    make-up, bit for bit; CRUSH is BITS as it was.
+ * 6. (custom) TAPE is INSERT's TAPE at MIX 100 %, bit for bit (BUMP and TONE as its B and C); BIAS lopsides SOFT HARD
+ *    FOLD FUZZ (bounded, no DC), HOLD moves CRUSH's hold (0: as before).
  * 5. (2.5.1) CRUSH loud: a track whose notes add up far past one voice's full scale (a four-note chord at full scale,
  *    peaks past 130,000) is the same in 64-bit arithmetic, bit for bit. CRUSH shapes nothing under full scale, and its
  *    low-pass multiplied in 32 bits (mulq15): past ~65,600 the product wrapped, a jump of half full scale (LOFI PIANO's
@@ -27,11 +29,13 @@ static int check(const char *what, int ok)
 #define N (1378u * CTL)                          /* 1 s, whole blocks */
 static int32_t in[N], out[N];
 
+static int32_t chr;                                   /* (custom) DRIVE's fourth knob for run() (0: as before) */
 static void run(int32_t type, int32_t drive, int32_t tone)
 {
     track_t *t = &trk[0];
     uint32_t i;
     t->dist_hp = t->dist_lp1 = t->dist_lp2 = t->dist_dc = 0;
+    t->p[P_DCHR] = (int16_t)chr;
     t->p[P_DIST] = (int16_t)drive;
     t->p[P_DTYPE] = (int16_t)type;
     t->p[P_DTONE] = (int16_t)tone;
@@ -193,6 +197,8 @@ int main(void)
         printf("drive:   SOFT at DRIVE %d: RMS %.0f, peak %d, DC %.0f, brightness %.3f\n", DRV[k], rs, peak(), dc(), bright());
         for (ty = 1; ty < DT_N; ty++) {
             double r;
+            if (ty == DT_TAPE)                           /* ((custom) TAPE: INSERT's level, no make-up: below) */
+                continue;
             run((int32_t)ty, DRV[k], 0);
             r = rms();
             if (!(peak() < 32767 && fabs(dc()) < peak() * 0.02)) {
@@ -256,6 +262,61 @@ int main(void)
             step = abs(out[i] - out[i - 1]) > step ? abs(out[i] - out[i - 1]) : step;
         printf("drive:   CRUSH 40, a chord peaking at %d: the largest step from one sample to the next %d\n", pk, step);
         bad += check("(2.5.1) CRUSH, a chord far past full scale: as in 64 bits, bit for bit (DRIVE 40, 80, 127)", okd);
+    }
+    {   /* (custom) TAPE: INSERT's TAPE at MIX 100 %, bit for bit: DIST its DRIVE, the fourth knob its BUMP (0: 96), TONE
+         * its loss (0: 96); BIAS lopsides SOFT HARD FOLD FUZZ (another sound, bounded, no DC); HOLD moves CRUSH's hold */
+        static int32_t ref[N];
+        static const int32_t TK[3][3] = {{80, 0, 0}, {127, -30, 20}, {40, 50, -64}};   /* DIST, TONE, BUMP */
+        int okt2 = 1, okb = 1, okh;
+        uint32_t same16 = 0, same1 = 0, j;
+        for (i = 0; i < N; i++)                               /* (the saw again: the chord above replaced it) */
+            in[i] = (int32_t)((((uint64_t)i * 110u * 65536u / 44100u) & 65535u)) / 2 - 16384;
+        for (k = 0; k < 3u; k++) {
+            int32_t tn = TK[k][1], o = TK[k][2];
+            ins_t *s0 = &ins[0];
+            track_t *t = &trk[0];
+            chr = o;
+            run(DT_TAPE, TK[k][0], tn);
+            memset(s0, 0, sizeof *s0);
+            s0->type = IT_TAPE;
+            s0->w = 32768;
+            t->p[P_IA] = (int16_t)TK[k][0];
+            t->p[P_IB] = (int16_t)(96 + o * 3 / 2);
+            t->p[P_IC] = (int16_t)clamp(tn < 0 ? 96 + tn * 3 / 2 : 96 + tn / 2, 0, 127);
+            memcpy(ref, in, sizeof ref);
+            for (i = 0; i < N; i += CTL)
+                ins_aw(s0, t, ref + i, CTL, 32768);
+            okt2 &= !memcmp(out, ref, sizeof ref);
+        }
+        chr = 0;
+        run(DT_TAPE, 127, 0);
+        printf("drive:   TAPE at DRIVE 127: RMS %.0f, peak %d (INSERT's level, no make-up)\n", rms(), peak());
+        bad += check("(custom) TAPE: INSERT's TAPE at MIX 100 %, bit for bit (BUMP and TONE across, as INSERT's B and C)",
+                     okt2);
+        for (ty = 0; ty < DT_N; ty++) {
+            static int32_t z[N];
+            if (ty == DT_CRUSH || ty == DT_TAPE)
+                continue;
+            chr = 0; run((int32_t)ty, 80, 0); memcpy(z, out, sizeof z);
+            chr = 48; run((int32_t)ty, 80, 0);
+            okb &= memcmp(out, z, sizeof z) != 0 && peak() < 40000 && fabs(dc()) < peak() * 0.02;
+            printf("drive:   %s BIAS 48: peak %d, DC %.0f, differs %d\n", NAME[ty], peak(), dc(), memcmp(out, z, sizeof z) != 0);
+        }
+        chr = 0;
+        bad += check("(custom) BIAS (SOFT HARD FOLD FUZZ): another sound at 48, bounded, no DC", okb);
+        for (j = 0; j < 2u; j++) {                            /* CRUSH at 40 (held 2): HOLD +63 runs of 16, -64 none */
+            uint32_t hm = dist_hold(40, j ? 63 : -64), same = 0;
+            int32_t h = 0, last = 0;
+            for (i = 0; i < 64u; i++) {
+                if (!(i & hm))
+                    h = in[i] >> 4;
+                same += i && h == last;
+                last = h;
+            }
+            if (j) same16 = same; else same1 = same;
+        }
+        okh = dist_hold(40, 0) == 1u && dist_hold(127, 0) == 7u && same16 >= 60u && same1 < 8u;
+        bad += check("(custom) HOLD (CRUSH): 0 as before (2 at 40, 8 at 127); +63 runs of 16, -64 none", okh);
     }
     printf(bad ? "DRIVE TEST FAILED\n" : "drive tests passed\n");
     return bad != 0;

@@ -249,30 +249,31 @@ static void graph_chorus(uint16_t c)
 /* (Skiff phase 9) FX > DRIVE: the TYPE's transfer at the DRIVE, as fx.c track_dist shapes it (its low cut and tone left
  * out): the input across, the output up, the straight line dim behind it; at the right the TYPE, DIST and TONE (CRUSH:
  * the bits left, the hold). (2.0, D 2A) INSERT's shapers (ins_shape), DT_* to IT_* */
-static int32_t pg_drive_at(uint32_t type, int32_t d, int32_t x)
+static int32_t pg_drive_at(uint32_t type, int32_t d, int32_t o, int32_t x)
 {
     static const uint8_t DT_IT[DT_N] = {IT_SOFT, IT_HARD, IT_FOLD, IT_CRUSH, IT_FUZZ, IT_TAPE};
-    int32_t g = 4096 + d * d * 2, y = ((x >> 2) * g) >> 10;
+    int32_t g = 4096 + d * d * 2, y = ((x >> 2) * g) >> 10, bias = 2400 + o * 200;   /* ((custom) o: DRIVE's 4th knob) */
     if (!d)
         return x;                                    /* (DIST 0: no DIST at all) */
-    if (type == DT_TAPE)                             /* ((custom) the sine at DIST, its make-up: fx.c dist_tape) */
-        return mulq15(aw_shape(IT_TAPE, x, d), 24000 - d * 100);
+    if (type == DT_TAPE)                             /* ((custom) the sine at DIST, its level: fx.c dist_tape) */
+        return aw_shape(IT_TAPE, x, d);
     if (type == DT_CRUSH)
         return mulq15(ins_shape(IT_CRUSH, x, (uint32_t)d / 11u), 32000 - d * 20);
-    y = type == DT_SOFT ? softclip(y + 2400) - softclip(2400) : ins_shape(DT_IT[type], y, 0);
+    y = type == DT_SOFT ? softclip(y + bias) - softclip(bias) : ins_shape(DT_IT[type], y + o * 256, 0) -
+                                                                 ins_shape(DT_IT[type], o * 256, 0);
     return mulq15(clamp(y, -40000, 40000), 30000 - d * 120);
 }
 /* the inset: a sine's cycle of 88 samples through the TYPE, CRUSH's hold, the TONE's two-pole low-pass and the make-up,
  * as fx.c runs them (its second pass: the filter settled) */
 static void pg_drive_wave(const track_t *t, uint32_t type, int32_t d, int32_t *y)
 {
-    uint32_t i, hm = type == DT_CRUSH ? (1u << ((uint32_t)d >> 5)) - 1u : 0u;
+    uint32_t i, hm = type == DT_CRUSH ? dist_hold(d, t->p[P_DCHR]) : 0u;
     int32_t lp1 = 0, lp2 = 0, h = 0, k = clamp((type == DT_CRUSH ? 32700 - d * 40 : type == DT_TAPE ? 30000 : 32000 - d * 95) +
                                               t->p[P_DTONE] * 150, 2000, 32700);
     for (i = 0; i < 176u; i++) {
         int32_t x = sine_i(i * 48806447u) * 3 / 4;   /* (2^32 / 88 a sample, -2.5 dBFS) */
         if (!(i & hm))
-            h = pg_drive_at(type, d, x);
+            h = pg_drive_at(type, d, t->p[P_DCHR], x);
         lp1 += mulq15(h - lp1, k);
         lp2 += mulq15(lp1 - lp2, k);
         if (i >= 88u)
@@ -341,12 +342,12 @@ static void pg_curve_graph(int32_t (*at)(const pg_curve_t *, int32_t), const pg_
         }
     }
 }
-static int32_t pg_drive_curve(const pg_curve_t *k, int32_t x) { return pg_drive_at(k->type, k->d, x); }
+static int32_t pg_drive_curve(const pg_curve_t *k, int32_t x) { return pg_drive_at(k->type, k->d, k->a, x); }
 static void graph_drive(const track_t *t, uint16_t c)
 {
     uint32_t type = (uint32_t)clamp(t->p[P_DTYPE], 0, DT_N - 1);
     int32_t d = t->p[P_DIST], w[88];
-    pg_curve_t k = {type, d, 0, 0, 0, 0};
+    pg_curve_t k = {type, d, t->p[P_DCHR], 0, 0, 0};
     char b[24];
     pg_drive_wave(t, type, d, w);
     pg_curve_graph(pg_drive_curve, &k, w, c);
@@ -354,7 +355,7 @@ static void graph_drive(const track_t *t, uint16_t c)
     if (type == DT_CRUSH && d) {                     /* (the bits left of 16, each sample held) */
         fmt_int(b, 16 - d / 11);
         str_cpy(b + str_len(b), " BITS, HOLD ", 13);
-        fmt_int(b + str_len(b), 1 << (d >> 5));
+        fmt_int(b + str_len(b), (int32_t)dist_hold(d, t->p[P_DCHR]) + 1);
         pg_text(140, 42, b, T_MID);
     }
 }

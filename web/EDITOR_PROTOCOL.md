@@ -668,8 +668,9 @@ when the track's engine is not the saved one).
   and BLEND; 155..171 the engine's own: SYNTH's SUB, SUB OCT, X-MOD, DRIFT, ACCENT, ACC DEC, MUFFLE, BRIGHT,
   POSITION, POLY MOD ENV 2, OSC B, DEST, B LOW, then FILTER 2's F2, F2 OFS, BOOST, PUNCH (parameter ids 168..171) for
   every engine but DRUM; DRUM's (and DRUM-X's) lane MODELs 1..8, then nine 0 bytes, for DRUM; 172 VOICE 2's STACK
-  (parameter id 172), every engine's. n 173 (P_COUNT 181, P_E0 173). A record's n tells its layout: 172, the same
-  without STACK (STD); 168, the fork 2.x's first (no FILTER 2: its defaults); 174 (the fork's
+  (parameter id 172), every engine's; 173 FX > DRIVE's fourth knob (parameter id 173: BIAS, HOLD or BUMP by TYPE),
+  every engine's; 174 empty (a 0 byte: 174 is the fork 1.x's count). n 175 (P_COUNT 182, P_E0 174). A record's n
+  tells its layout: 173, the same without DRIVE's fourth knob (0); 172, without STACK (STD) either; 168, the fork 2.x's first (no FILTER 2: its defaults); 174 (the fork's
   1.x) and 176 (its first build on 2.5) have the parameter id + 8 throughout (the fork's at 146..173, STRUM DIR at
   174, 175 in the latter); fewer than 168, Skiff's (146, 147 STRUM DIR, the fork's not there: their defaults); more,
   a newer fork's. A pattern's

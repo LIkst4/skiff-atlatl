@@ -132,8 +132,8 @@ Minimoog's, its contours and its factory sounds (MOOG BASS, MOOG FLUTE, MOOG BRA
   GAIN (±12 dB); **UPWARD** also brings quiet bands up, OTT style; **MIX** blends it in parallel (0 is off, the master
   exactly as before). Its graph shows each band's gain as it plays;
 - INSERT gains Airwindows-style **DENS** and **CONS**, and FX › DRIVE's TYPE gains **TAPE** (DIST its drive, TONE the
-  high end's loss, the head bump built in; until v1.2.5 it was an INSERT type, and projects that use it there still play
-  it);
+  high end's loss, the fourth knob its head BUMP; until v1.2.5 it was an INSERT type, and projects that use it there
+  still play it); DRIVE's fourth knob is BIAS, HOLD or BUMP by TYPE;
 - the track FILTER is on every engine (FX › FILTER), and its page draws the curve (BLEND, COMB's teeth, VOWEL's
   formants).
 
@@ -190,9 +190,12 @@ its own [installer](https://likst4.github.io/skiff-atlatl/installer/) with the f
   (they were left out with the sampler before v1.0; about 2 KB of flash).
 - **DRUM's lanes in the web editor**: the Sound tab draws every lane as the unit plays it (any kit, rendered on the
   FM-1), redrawn as the knobs turn, with a cursor on each hit; in the plugin too.
-- **TAPE is a DRIVE type now** (next): FX › DRIVE › TYPE TAPE (Airwindows' ToTape: DIST the drive, TONE the high end's
-  loss, the head bump built in, a make-up like the other types'). INSERT no longer offers it; a project that has it
-  there still plays it.
+- **TAPE is a DRIVE type now** (next): FX › DRIVE › TYPE TAPE, INSERT's TAPE exactly (Airwindows' ToTape, as loud):
+  DIST its drive, TONE the high end's loss, the new fourth knob its BUMP; the INSERT is free for a CHOR or a FLANG after
+  it. INSERT no longer offers TAPE; a project that has it there still plays it.
+- **DRIVE's fourth knob** (next), the TYPE's own: **BIAS** for SOFT, HARD, FOLD and FUZZ (the clip lopsided: even
+  harmonics, a warmer or rougher edge), **HOLD** for CRUSH (the sample-rate hold, apart from the bits), **BUMP** for TAPE.
+  0 is each as before.
 - **UNISON keeps the FM-1 in time** (next): a track renders on one core, so 16 voices of one track were one core's
   load. Now 16 only with both SYNTH oscillators (a filter a side) and while there is room: with one oscillator (a
   filter a voice) and on the other engines 8, as before the 16; and when the audio runs over 75 % the next notes take 8
