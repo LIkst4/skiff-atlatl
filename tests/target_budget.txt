@@ -9,6 +9,7 @@ grain_block 133
 phys_render 61
 drum_render 129
 drum_out 73
+track_dist 219
 dx_run 368
 fm6_render 364
 fm6_op_run 72
@@ -61,7 +62,7 @@ dist_fuzz 59
 rev_hall 1994
 rev_side_mix 8
 cho_mode 139
-mix_part 1330
+mix_part 1062
 mix_split 42
 track_insert 3
 ins_drive 279
@@ -69,7 +70,7 @@ ins_swept 229
 ins_filter 74
 strum_tick 155
 strum_flush 549
-mix_spread 153
+mix_spread 98
 esync_coef 0
 mod_depth 27
 smx_render 17
