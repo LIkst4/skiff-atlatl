@@ -190,6 +190,9 @@ its own [installer](https://likst4.github.io/skiff-atlatl/installer/) with the f
   (they were left out with the sampler before v1.0; about 2 KB of flash).
 - **DRUM's lanes in the web editor**: the Sound tab draws every lane as the unit plays it (any kit, rendered on the
   FM-1), redrawn as the knobs turn, with a cursor on each hit; in the plugin too.
+- **The splash builds the hook** (next): at power-on the mark lights square by square, from the shaft's end up the
+  steps and round into the head, within the splash's 0.4 s (no longer boot). Not with MENU › ANIM OFF, nor after a
+  crash; CRYPT, QUARK and NEON keep their still scenes.
 - **TAPE is a DRIVE type now** (next): FX › DRIVE › TYPE TAPE, INSERT's TAPE exactly (Airwindows' ToTape, as loud):
   DIST its drive, TONE the high end's loss, the new fourth knob its BUMP; the INSERT is free for a CHOR or a FLANG after
   it. INSERT no longer offers TAPE; a project that has it there still plays it.

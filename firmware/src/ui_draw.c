@@ -1228,6 +1228,20 @@ static const char *const SPLASH_LINES[] = {"Skiff ATLATL", FELUCCA_VERSION, "on 
  * top, bit 9 the left column. The hook's head (the square) in TEXT, its five steps in the first five tracks' colours,
  * the dark squares a shade off RAISE, as the logo's unlit ones */
 static const uint16_t SPL_HOOK[9] = {0x01F, 0x011, 0x015, 0x017, 0x030, 0x060, 0x0C0, 0x180, 0x300};
+/* (custom) the hook built at power-on (main.c, over the splash's 400 ms: spl_anim, splash_step): drawn unlit, then lit
+ * square by square along its path, a throw: from the shaft's end up the steps and round into the head's curl (row << 4
+ * | column). Not with MENU > ANIM OFF, not after a crash, a hang or a failed boot (the splash whole at once) */
+static uint8_t spl_anim, spl_n;
+static const uint8_t SPL_PATH[24] = {0x80, 0x81, 0x71, 0x72, 0x62, 0x63, 0x53, 0x54, 0x44, 0x45, 0x35, 0x25,
+                                     0x15, 0x05, 0x06, 0x07, 0x08, 0x09, 0x19, 0x29, 0x39, 0x38, 0x37, 0x27};
+static uint16_t splash_col(uint32_t r) { return r < 4u ? T_TEXT : T_TRK(r - 4u); }
+static void splash_step(uint32_t ms)                    /* the squares due at ms lit: one every 15 ms, all by 345 */
+{
+    for (; spl_anim && spl_n < sizeof SPL_PATH && spl_n <= ms / 15u; spl_n++) {
+        uint32_t r = SPL_PATH[spl_n] >> 4, c = SPL_PATH[spl_n] & 15u;
+        lcd_fill(SPL_X0 + SPL_SQ / 2u - 40u + c * 8u, 84u + r * 8u, 7, 7, splash_col(r));
+    }
+}
 static void splash_hook(void)
 {
     uint32_t r, c;
@@ -1235,8 +1249,8 @@ static void splash_hook(void)
     cv_cy0 = 0;
     for (r = 0; r < 9u; r++)
         for (c = 0; c < 10u; c++) {
-            uint32_t on = (SPL_HOOK[r] >> (9u - c)) & 1u;
-            uint16_t col = !on ? ux_mix(T_RAISE, T_TEXT, 8) : r < 4u ? T_TEXT : T_TRK(r - 4u);
+            uint32_t on = (SPL_HOOK[r] >> (9u - c)) & 1u && !spl_anim;
+            uint16_t col = !on ? ux_mix(T_RAISE, T_TEXT, 8) : splash_col(r);
             cv_rect((int32_t)(SPL_SQ / 2u - 40u + c * 8u), (int32_t)(r * 8u), 7, 7, col);
         }
     cv_blit(SPL_X0, 84);
@@ -1256,6 +1270,8 @@ static void draw_splash(void)
 {
     int32_t h = SPL_PAD - AF_M_CAP_Y + SPL_PITCH + AF_M.h;     /* a band: its two lines, the descenders in */
     int32_t lb = h - SPL_PAD - AF_M_CAP_H - AF_M_CAP_Y;         /* the bottom band's last line: its top */
+    uint8_t anim = spl_anim;                                     /* ((custom) the hook's scene only: the themed ones */
+    spl_anim = 0;                                                /* have nothing to build) */
     lcd_fill(0, 0, 240, 240, T_BG);
     lcd_fill(SPL_X0, SPL_X0, SPL_SQ, SPL_SQ, T_RAISE);
     splash_band(SPL_X0, (uint32_t)h, SPL_PAD - AF_M_CAP_Y, SPLASH_LINES, AL_V, SPL_PAD,
@@ -1299,8 +1315,10 @@ static void draw_splash(void)
         ne_palm(SPL_SQ - SPL_PAD - 22, 9, T_BG);
         ne_car(SPL_SQ / 2 + 14, 30, SPR_CAR, 1, T_THEME, 30, T_BG);
         cv_blit(SPL_X0, 98);
-    } else   /* ((custom) skiff-atlatl: its mark between the bands, where Skiff had the tracks' colours, a block each) */
+    } else {   /* ((custom) skiff-atlatl: its mark between the bands, where Skiff had the tracks' colours, a block each) */
+        spl_anim = anim;
         splash_hook();
+    }
     lcd_sync();
 }
 

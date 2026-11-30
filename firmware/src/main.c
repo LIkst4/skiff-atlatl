@@ -185,6 +185,7 @@ static void fm1_main(void)
         ui_prefs |= PREF_BPM_LOCK;                      /* rule 3: the tempo with GLO held, #58) */
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
+    spl_anim = !(ui_prefs & PREF_ANIM_OFF) && !boot_crashed() && !bootguard.failed;   /* ((custom) the hook built */
     draw_splash();                                      /* ui_draw.c (1.1.5) */
     if (felucca_dbg.magic != DBG_MAGIC) {
         memset(&felucca_dbg, 0, sizeof felucca_dbg);
@@ -279,9 +280,11 @@ static void fm1_main(void)
     if (!CAST_AUDIO_LATE())                   /* (Skiff Studio: a cast's restart has it in already, above) */
         boot_music();
     for (ms = 0; ms < 400u; ms += 10u) {      /* the splash; the pot followed (MIDI IN plays under it) */
+        splash_step(ms);                      /* ((custom) the hook lit along its path, ui_draw.c) */
         fm1_delay_ms(10);
         master_poll();
     }
+    splash_step(400u);
     CAST(cast_boot_hold());                   /* (Skiff Studio) restarted for a cast: the splash until it starts */
     kb_boot_hold = 0;
     lcd_fill(0, 0, 240, 240, T_BG);
